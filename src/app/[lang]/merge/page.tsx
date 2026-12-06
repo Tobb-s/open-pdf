@@ -27,9 +27,9 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n/context';
-import { describeError, type ToolError } from '@/lib/errors';
+import { describeError, KnownToolError, type ToolError } from '@/lib/errors';
 import { downloadBlob, formatBytes } from '@/lib/files';
-import { assertFileSize, throwIfCancelled, yieldToBrowser } from '@/lib/limits';
+import { MAX_FILE_BYTES, throwIfCancelled, yieldToBrowser } from '@/lib/limits';
 
 interface Entry {
   id: number;
@@ -47,15 +47,26 @@ export default function MergePage() {
   /** True when any of the merged files arrived with a digital signature. */
   const [anyInputSigned, setAnyInputSigned] = useState(false);
   const [error, setError] = useState<ToolError | null>(null);
+  const [fileError, setFileError] = useState<{ id: number; detail: string } | null>(null);
   const nextId = useRef(1);
   const abortRef = useRef<AbortController | null>(null);
+  const hasOversizedFile = entries.some(({ file }) => file.size > MAX_FILE_BYTES);
 
   const addFiles = (files: File[]) => {
     setError(null);
-    setEntries((previous) => [
-      ...previous,
-      ...files.map((file) => ({ id: nextId.current++, file })),
-    ]);
+    const added = files.map((file) => ({ id: nextId.current++, file }));
+    setEntries((previous) => [...previous, ...added]);
+  };
+
+  const removeFile = (id: number) => {
+    setEntries((previous) => previous.filter((entry) => entry.id !== id));
+    setFileError((previous) => previous?.id === id ? null : previous);
+  };
+
+  const clearFiles = () => {
+    setEntries([]);
+    setError(null);
+    setFileError(null);
   };
 
   const move = (index: number, direction: -1 | 1) => {
@@ -69,14 +80,17 @@ export default function MergePage() {
   };
 
   const merge = async () => {
-    if (entries.length < 2) return;
+    if (entries.length < 2 || hasOversizedFile || abortRef.current) return;
 
     const controller = new AbortController();
     abortRef.current = controller;
 
     setIsProcessing(true);
     setError(null);
+    setFileError(null);
     setProgressPercent(4);
+    let currentFile: Entry | undefined;
+    let fileStage: 'read' | 'parse' | 'copy' = 'read';
 
     try {
       const merged = await PDFDocument.create();
@@ -84,30 +98,41 @@ export default function MergePage() {
 
       for (const [index, entry] of entries.entries()) {
         throwIfCancelled(controller.signal, t);
+        currentFile = entry;
         setProgressPercent(4 + (index / entries.length) * 88);
         setProgressMessage(t.merge.adding(entry.file.name));
 
-        assertFileSize(entry.file, t);
-        const source = await loadPdf(new Uint8Array(await entry.file.arrayBuffer()), {
-          updateMetadata: false,
-        });
+        fileStage = 'read';
+        const bytes = await entry.file.arrayBuffer();
+        throwIfCancelled(controller.signal, t);
+        fileStage = 'parse';
+        const source = await loadPdf(bytes, { updateMetadata: false });
+        const indices = source.getPageIndices();
+        if (indices.length === 0) {
+          throw new KnownToolError('invalid', t.errors.invalidTitle, t.merge.emptyFile);
+        }
 
         // Merging genuinely assembles a new document, so everything that lives
         // outside the page tree — forms, bookmarks, attachments — cannot come
         // along. Record what each input carried so the result card can say
         // exactly what was given up, instead of a vague forms-only warning.
+        fileStage = 'copy';
         inputSummaries.push(summarizeStructures(source));
 
-        const copied = await merged.copyPages(source, source.getPageIndices());
+        const copied = await merged.copyPages(source, indices);
         for (const page of copied) merged.addPage(page);
         // Same reason as in split: give the browser a frame between files.
         await yieldToBrowser();
       }
 
+      currentFile = undefined;
       setProgressMessage(t.merge.saving);
       setProgressPercent(96);
-
-      const bytes = (await savePdf(merged)).slice();
+      await yieldToBrowser();
+      throwIfCancelled(controller.signal, t);
+      const bytes = (await savePdf(merged, { addDefaultPage: false })).slice();
+      await yieldToBrowser();
+      throwIfCancelled(controller.signal, t);
 
       // Aggregate what the inputs had, compare against what the output has —
       // read from the document object that produced the bytes.
@@ -134,8 +159,24 @@ export default function MergePage() {
       });
       setProgressPercent(100);
     } catch (caught) {
-      const described = describeError(caught, t);
-      if (described.kind !== 'cancelled') setError(described);
+      if (!controller.signal.aborted) {
+        const described = describeError(caught, t);
+        if (!currentFile) {
+          setError(described);
+        } else {
+          let detail: string;
+          if (described.kind === 'too-large' || caught instanceof KnownToolError) {
+            detail = described.detail;
+          } else if (fileStage === 'read') {
+            detail = t.merge.unreadableFile;
+          } else if (described.kind === 'encrypted') {
+            detail = t.merge.protectedFile;
+          } else {
+            detail = fileStage === 'parse' ? t.merge.invalidFile : t.merge.copyFailed;
+          }
+          setFileError({ id: currentFile.id, detail });
+        }
+      }
     } finally {
       abortRef.current = null;
       setIsProcessing(false);
@@ -185,61 +226,82 @@ export default function MergePage() {
                   </h2>
                   <button
                     type="button"
-                    onClick={() => setEntries([])}
-                    className="text-sm text-blue-600 hover:underline"
+                    onClick={clearFiles}
+                    disabled={isProcessing}
+                    className="text-sm text-blue-600 hover:underline disabled:opacity-40"
                   >
                     {t.merge.removeAll}
                   </button>
                 </div>
 
                 <ol className="space-y-2">
-                  {entries.map((entry, index) => (
-                    <li
-                      key={entry.id}
-                      className="flex items-center gap-3 rounded-xl border bg-white p-3"
-                    >
-                      <span className="w-6 shrink-0 text-center text-sm tabular-nums text-gray-400">
-                        {index + 1}
-                      </span>
-                      <FileText className="h-5 w-5 shrink-0 text-gray-400" />
-                      <span className="min-w-0 flex-1 truncate text-sm">{entry.file.name}</span>
-                      <span className="hidden shrink-0 text-xs tabular-nums text-gray-400 sm:inline">
-                        {formatBytes(entry.file.size)}
-                      </span>
-                      <div className="flex shrink-0 items-center">
-                        <button
-                          type="button"
-                          onClick={() => move(index, -1)}
-                          disabled={index === 0}
-                          aria-label={t.merge.moveEarlier(entry.file.name)}
-                          className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30"
-                        >
-                          <ArrowUp className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => move(index, 1)}
-                          disabled={index === entries.length - 1}
-                          aria-label={t.merge.moveLater(entry.file.name)}
-                          className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30"
-                        >
-                          <ArrowDown className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEntries((previous) =>
-                              previous.filter((item) => item.id !== entry.id)
-                            )
-                          }
-                          aria-label={t.merge.remove(entry.file.name)}
-                          className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-red-500"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </li>
-                  ))}
+                  {entries.map((entry, index) => {
+                    const issue = entry.file.size > MAX_FILE_BYTES
+                      ? t.merge.fileTooLarge(formatBytes(entry.file.size), formatBytes(MAX_FILE_BYTES))
+                      : fileError?.id === entry.id ? fileError.detail : null;
+                    return (
+                      <li
+                        key={entry.id}
+                        className={cn('rounded-xl border p-3', issue ? 'border-red-300 bg-red-50' : 'bg-white')}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="w-6 shrink-0 text-center text-sm tabular-nums text-gray-400">
+                            {index + 1}
+                          </span>
+                          <FileText className="h-5 w-5 shrink-0 text-gray-400" />
+                          <span className={cn('min-w-0 flex-1 text-sm', issue ? 'wrap-anywhere font-semibold text-red-900' : 'truncate')}>
+                            {entry.file.name}
+                          </span>
+                          <span className="hidden shrink-0 text-xs tabular-nums text-gray-400 sm:inline">
+                            {formatBytes(entry.file.size)}
+                          </span>
+                          <div className="flex shrink-0 items-center">
+                            <button
+                              type="button"
+                              onClick={() => move(index, -1)}
+                              disabled={isProcessing || index === 0}
+                              aria-label={t.merge.moveEarlier(entry.file.name)}
+                              className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30"
+                            >
+                              <ArrowUp className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => move(index, 1)}
+                              disabled={isProcessing || index === entries.length - 1}
+                              aria-label={t.merge.moveLater(entry.file.name)}
+                              className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30"
+                            >
+                              <ArrowDown className="h-4 w-4" />
+                            </button>
+                            {!issue && <button
+                              type="button"
+                              onClick={() => removeFile(entry.id)}
+                              disabled={isProcessing}
+                              aria-label={t.merge.remove(entry.file.name)}
+                              className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-red-500"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>}
+                          </div>
+                        </div>
+                        {issue && (
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pl-2">
+                            <p role="alert" aria-label={entry.file.name} className="min-w-0 text-sm text-red-900">{issue}</p>
+                            <button
+                              type="button"
+                              aria-label={t.merge.remove(entry.file.name)}
+                              disabled={isProcessing}
+                              onClick={() => removeFile(entry.id)}
+                              className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-900 hover:bg-red-100 disabled:opacity-40"
+                            >
+                              {t.merge.removeProblem}
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ol>
 
                 {isProcessing && (
@@ -254,7 +316,7 @@ export default function MergePage() {
                   <button
                     type="button"
                     onClick={merge}
-                    disabled={entries.length < 2 || isProcessing}
+                    disabled={entries.length < 2 || isProcessing || hasOversizedFile}
                     className="flex items-center gap-2 rounded-full bg-blue-600 px-8 py-4 text-lg font-bold text-white shadow-lg shadow-blue-200 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
                   >
                     {isProcessing ? (
@@ -314,7 +376,9 @@ export default function MergePage() {
                 type="button"
                 onClick={() => {
                   setResult(null);
+                  clearFiles();
                   setLostCategories([]);
+                  setAnyInputSigned(false);
                 }}
                 className="rounded-full bg-gray-100 px-8 py-4 text-lg font-bold text-gray-700 transition-all hover:bg-gray-200"
               >
