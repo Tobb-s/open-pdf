@@ -186,6 +186,13 @@ export interface Dictionary {
     moveEarlier: (name: string) => string;
     moveLater: (name: string) => string;
     remove: (name: string) => string;
+    removeProblem: string;
+    fileTooLarge: (size: string, limit: string) => string;
+    protectedFile: string;
+    unreadableFile: string;
+    invalidFile: string;
+    emptyFile: string;
+    copyFailed: string;
     doneTitle: (pages: number) => string;
     lostNote: (list: string) => string;
     another: string;
@@ -1198,10 +1205,17 @@ export const es: Dictionary = {
     moveEarlier: (name) => `Mover ${name} antes`,
     moveLater: (name) => `Mover ${name} después`,
     remove: (name) => `Quitar ${name}`,
+    removeProblem: 'Quitar archivo',
+    fileTooLarge: (size, limit) => `El archivo pesa ${size}. El máximo para unir es ${limit} por archivo.`,
+    protectedFile: 'El PDF está cifrado o tiene restricciones de edición, aunque se pueda abrir sin contraseña. Pedí una copia que permita unir sus páginas.',
+    unreadableFile: 'El navegador no pudo leer el archivo. Guardá una copia local y volvé a seleccionarla.',
+    invalidFile: 'El archivo está dañado, incompleto o no es un PDF válido. Volvé a exportarlo desde el programa original.',
+    emptyFile: 'El PDF no tiene páginas.',
+    copyFailed: 'OpenPDF no pudo copiar las páginas de este PDF. Volvé a exportarlo desde el programa original.',
     doneTitle: (pages) => `${pages} ${pages === 1 ? 'página' : 'páginas'} en un solo documento`,
     lostNote: (list) =>
       `Los archivos originales tenían ${list}. Al combinarlos en un documento nuevo, eso no se conserva: quedan las páginas, no lo demás.`,
-    another: 'Unir más archivos',
+    another: 'Empezar otra unión',
   },
   split: {
     heading: 'Dividir un PDF',
@@ -2298,10 +2312,17 @@ export const en: Dictionary = {
     moveEarlier: (name) => `Move ${name} earlier`,
     moveLater: (name) => `Move ${name} later`,
     remove: (name) => `Remove ${name}`,
+    removeProblem: 'Remove file',
+    fileTooLarge: (size, limit) => `This file is ${size}. The merge limit is ${limit} per file.`,
+    protectedFile: 'This PDF is encrypted or has editing restrictions, even if it opens without a password. Ask for a copy that allows its pages to be merged.',
+    unreadableFile: 'The browser could not read this file. Save a local copy and select it again.',
+    invalidFile: 'The file is damaged, incomplete, or not a valid PDF. Export it again from the original application.',
+    emptyFile: 'This PDF has no pages.',
+    copyFailed: 'OpenPDF could not copy pages from this PDF. Export it again from the original application.',
     doneTitle: (pages) => `${pages} ${pages === 1 ? 'page' : 'pages'} in one document`,
     lostNote: (list) =>
       `The original files carried ${list}. Combining them into a new document does not preserve that: the pages survive, the rest does not.`,
-    another: 'Merge more files',
+    another: 'Start another merge',
   },
   split: {
     heading: 'Split a PDF',
