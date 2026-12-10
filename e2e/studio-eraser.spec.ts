@@ -73,12 +73,13 @@ async function whiteFraction(page: Page, rect: number[]) {
     return white / (data.length / 4);
   }, rect);
 }
-async function download(page: Page) {
+async function download(page: Page, saveTo?: string) {
   await button(page, 'Exportar').click();
   const pending = page.waitForEvent('download');
   await button(page, 'Descargar').click();
   const file = await pending;
   expect(await file.failure()).toBeNull();
+  if (saveTo) await file.saveAs(saveTo);
   const bytes = await readFile((await file.path())!);
   const pdf = await PDFDocument.load(bytes);
   expect(pdf.getPageCount()).toBe(2);
@@ -99,6 +100,26 @@ async function download(page: Page) {
 }
 const firstWord = [.13, .17, .58, .29];
 const addedArea = [.1, .4, .9, .6];
+
+test('erases original text, writes in the same area, then exports after undo, redo and reload', async ({ page }, info) => {
+  await open(page);
+  const area = [.15, .19, .55, .27];
+  await paint(page, 'Goma', firstWord, 1);
+  expect(await whiteFraction(page, area)).toBe(1);
+  await addText(page, 'REESCRITO', .24, 2);
+  expect(await whiteFraction(page, area)).toBeLessThan(.99);
+  await button(page, 'Deshacer').click();
+  await edits(page, 1);
+  expect(await whiteFraction(page, area)).toBe(1);
+  await button(page, 'Rehacer').click();
+  await edits(page, 2);
+  await saved(page, 2);
+  await page.reload();
+  await button(page, 'Seguir donde estaba').click();
+  await edits(page, 2);
+  expect(await whiteFraction(page, area)).toBeLessThan(.99);
+  expect(await download(page, info.outputPath('rewritten.pdf'))).toEqual(['REESCRITO', 'INTACTA']);
+});
 
 test('local erasure allows duplicates on the same page and another page', async ({ page }) => {
   await open(page, true);
