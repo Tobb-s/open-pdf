@@ -115,22 +115,21 @@ export async function renderPageToCanvas(
 export async function renderPageToJpeg(
   page: PDFPageProxy,
   scale: number,
-  quality: number
+  quality: number,
+  options: { signal?: AbortSignal } = {}
 ): Promise<{ blob: Blob; width: number; height: number }> {
   const canvas = document.createElement('canvas');
-  const { width, height } = await renderPageToCanvas(page, canvas, scale);
-
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, 'image/jpeg', quality);
-  });
-
-  // Free the backing store now rather than waiting for the collector; a long
-  // document otherwise keeps every page's pixels alive at once.
-  canvas.width = 0;
-  canvas.height = 0;
-
-  if (!blob) {
-    throw new Error('The browser could not encode the rendered page.');
+  try {
+    const { width, height } = await renderPageToCanvas(page, canvas, scale, options);
+    options.signal?.throwIfAborted();
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, 'image/jpeg', quality);
+    });
+    options.signal?.throwIfAborted();
+    if (!blob) throw new Error('The browser could not encode the rendered page.');
+    return { blob, width, height };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
-  return { blob, width, height };
 }

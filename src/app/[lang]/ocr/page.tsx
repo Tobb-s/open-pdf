@@ -36,6 +36,7 @@ export default function OcrPage() {
   const [result, setResult] = useState<OcrResult | null>(null);
   const [error, setError] = useState<ToolError | null>(null);
   const [copied, setCopied] = useState(false);
+  const [pdfExportProtected, setPdfExportProtected] = useState(false);
   /** True when the chosen file already carries real text on its first pages. */
   const [hasRealText, setHasRealText] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -67,6 +68,7 @@ export default function OcrPage() {
     setLost([]);
     setError(null);
     setHasRealText(false);
+    setPdfExportProtected(false);
     setProgressPercent(0);
     setProgressMessage('');
   };
@@ -80,10 +82,14 @@ export default function OcrPage() {
     setLost([]);
     setError(null);
     setHasRealText(false);
+    setPdfExportProtected(false);
 
     let source: Awaited<ReturnType<typeof openPdf>> | null = null;
     try {
+      assertFileSize(selected, t);
       source = await openPdf(await selected.arrayBuffer());
+      const permissions = await source.document.getPermissions().catch(() => null);
+      if (selection === selectionRef.current && permissions !== null) setPdfExportProtected(true);
       const sampled = Math.min(TEXT_SAMPLE_PAGES, source.document.numPages);
       let characters = 0;
       for (let pageNumber = 1; pageNumber <= sampled; pageNumber += 1) {
@@ -131,7 +137,9 @@ export default function OcrPage() {
       pdfSource = await openPdf(await file.arrayBuffer());
       const pageCount = pdfSource.document.numPages;
       assertPageCount(pageCount, MAX_OCR_PAGES, 'ocr', t);
+      const permissions = await pdfSource.document.getPermissions().catch(() => null);
       throwIfCancelled(signal, t);
+      if (selection === selectionRef.current && permissions !== null) setPdfExportProtected(true);
       engine = await createOcrEngine(options, signal);
       const recognized = result?.recognized.slice() ?? [];
       summarizeOcrPages(recognized, pageCount);
@@ -201,7 +209,7 @@ export default function OcrPage() {
   };
 
   const downloadReviewedPdf = async () => {
-    if (!file || !result || abortRef.current) return;
+    if (!file || !result || pdfExportProtected || abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setIsProcessing(true);
@@ -218,7 +226,14 @@ export default function OcrPage() {
       }
       throwIfCancelled(controller.signal, t);
       downloadBlob(new Blob([bytes], { type: 'application/pdf' }), derivedFileName(file.name, result.partial ? '_searchable_partial.pdf' : '_searchable.pdf'));
-    } catch (caught) { if (!controller.signal.aborted) setError(describeError(caught, t)); }
+    } catch (caught) {
+      if (!controller.signal.aborted) {
+        const described = describeError(caught, t);
+        // The file was already readable in PDF.js. A refusal here concerns saving it.
+        if (described.kind === 'encrypted') setPdfExportProtected(true);
+        else setError(described);
+      }
+    }
     finally { if (abortRef.current === controller) { abortRef.current = null; setIsProcessing(false); } }
   };
 
@@ -236,6 +251,11 @@ export default function OcrPage() {
       });
     }
   };
+  const pdfExportNotice = pdfExportProtected ? (
+    <p id="ocr-protected-pdf" role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+      {t.ocr.protectedPdfExport}
+    </p>
+  ) : null;
 
   return (
     <div className="flex min-h-screen flex-col bg-gray-50">
@@ -296,6 +316,7 @@ export default function OcrPage() {
                   </div>
                 )}
 
+                {pdfExportNotice}
                 <ErrorNotice error={error} onDismiss={() => setError(null)} />
 
                 <div className="space-y-6 pt-2">
@@ -375,12 +396,14 @@ export default function OcrPage() {
                 )}
                 <OcrReview results={result.recognized} onChange={updateReview} onReread={reread} disabled={isProcessing} />
 
+                {pdfExportNotice}
                 <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <button
                     type="button"
                     onClick={downloadReviewedPdf}
-                    disabled={isProcessing}
-                    className="group flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-orange-200 bg-orange-50 p-6 transition-colors hover:bg-orange-100"
+                    disabled={isProcessing || pdfExportProtected}
+                    aria-describedby={pdfExportProtected ? 'ocr-protected-pdf' : undefined}
+                    className="group flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-orange-200 bg-orange-50 p-6 transition-colors enabled:hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <div className="rounded-xl bg-white p-3 text-orange-600 shadow-sm transition-transform group-hover:scale-110">
                       <Download className="h-6 w-6" />

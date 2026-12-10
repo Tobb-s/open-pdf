@@ -27,6 +27,7 @@ import {
   assertPageCount,
   MAX_RENDERED_PAGES,
   throwIfCancelled,
+  yieldToBrowser,
 } from '@/lib/limits';
 import { openPdf, renderPageToJpeg } from '@/lib/pdfjs';
 import { reportStructures, type StructureCategory } from '@/lib/verify/structural';
@@ -143,10 +144,11 @@ export default function CompressPage() {
   };
 
   const compress = async () => {
-    if (!file) return;
+    if (!file || abortRef.current) return;
 
     const controller = new AbortController();
     abortRef.current = controller;
+    const { signal } = controller;
     const preset = PRESETS.find((candidate) => candidate.id === level) ?? PRESETS[1];
 
     setIsProcessing(true);
@@ -157,31 +159,40 @@ export default function CompressPage() {
     let source: Awaited<ReturnType<typeof openPdf>> | null = null;
 
     try {
-      source = await openPdf(await file.arrayBuffer());
+      const input = await file.arrayBuffer();
+      throwIfCancelled(signal, t);
+      source = await openPdf(input);
       const pageCount = source.document.numPages;
       assertPageCount(pageCount, MAX_RENDERED_PAGES, 'compression', t);
 
       const output = await PDFDocument.create();
 
       for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
-        throwIfCancelled(controller.signal, t);
+        throwIfCancelled(signal, t);
         setProgressPercent(4 + (pageNumber / pageCount) * 88);
         setProgressMessage(t.compress.compressingPage(pageNumber, pageCount));
 
         const page = await source.document.getPage(pageNumber);
         const { width: pointWidth, height: pointHeight } = page.getViewport({ scale: 1 });
-        const { blob } = await renderPageToJpeg(page, preset.scale, preset.quality);
-        page.cleanup();
-
-        const image = await output.embedJpg(new Uint8Array(await blob.arrayBuffer()));
-        const newPage = output.addPage([pointWidth, pointHeight]);
-        newPage.drawImage(image, { x: 0, y: 0, width: pointWidth, height: pointHeight });
+        try {
+          const { blob } = await renderPageToJpeg(page, preset.scale, preset.quality, { signal });
+          throwIfCancelled(signal, t);
+          const image = await output.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+          const newPage = output.addPage([pointWidth, pointHeight]);
+          newPage.drawImage(image, { x: 0, y: 0, width: pointWidth, height: pointHeight });
+        } finally {
+          page.cleanup();
+        }
       }
 
       setProgressMessage(t.compress.saving);
       setProgressPercent(96);
 
+      await yieldToBrowser();
+      throwIfCancelled(signal, t);
       const bytes = (await savePdf(output)).slice();
+      await yieldToBrowser();
+      throwIfCancelled(signal, t);
 
       // Compared against the file that went in, not guessed at: whatever the
       // verifier can vouch for and no longer finds is what the reader gave up.
@@ -198,11 +209,15 @@ export default function CompressPage() {
       let lost: StructureCategory[] = [];
       try {
         const original = new Uint8Array(await file.arrayBuffer());
-        lost = (await reportStructures(original, bytes)).losses.map((loss) => loss.category);
+        if (!signal.aborted) {
+          lost = (await reportStructures(original, bytes)).losses.map((loss) => loss.category);
+        }
       } catch {
         lost = [];
       }
 
+      await yieldToBrowser();
+      throwIfCancelled(signal, t);
       setResult({
         blob: new Blob([bytes], { type: 'application/pdf' }),
         size: bytes.length,
@@ -213,10 +228,10 @@ export default function CompressPage() {
       setProgressPercent(100);
     } catch (caught) {
       const described = describeError(caught, t);
-      if (described.kind !== 'cancelled') setError(described);
+      if (!signal.aborted && described.kind !== 'cancelled') setError(described);
     } finally {
-      abortRef.current = null;
       await source?.destroy().catch(() => {});
+      abortRef.current = null;
       setIsProcessing(false);
     }
   };

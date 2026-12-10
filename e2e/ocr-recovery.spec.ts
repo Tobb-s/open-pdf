@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
+import { buildOwnerLockedPdf } from '../tests/helpers/encryptedPdf';
 
 test.setTimeout(120_000);
 type Audit = { requests: number; held: number; fireTimeout?: () => void };
@@ -166,6 +167,25 @@ test('an export failure retains recognized pages and allows another download', a
   await expect(page.getByRole('alert').filter({ hasText: 'Injected export read failure' })).toBeVisible();
   await expect(page.locator('pre')).toContainText('CHECKPOINT');
   expect((await texts(await download(page, false)))[0]).toContain('CHECKPOINT');
+});
+
+test('OCR warns before export when a readable PDF is encrypted and still downloads TXT', async ({ page }) => {
+  await page.goto('/es/ocr');
+  const locked = buildOwnerLockedPdf({ text: 'TEXTO LEGIBLE CON PROTECCION' });
+  await page.locator('#ocr-file-input').setInputFiles({
+    name: 'restricciones.pdf', mimeType: 'application/pdf', buffer: Buffer.from(locked),
+  });
+  const warning = page.locator('#ocr-protected-pdf');
+  await expect(warning).toContainText('su cifrado impide guardar la capa OCR');
+  await page.getByRole('button', { name: 'Empezar el OCR', exact: true }).click();
+  await expect(page.locator('pre')).toContainText('TEXTO LEGIBLE CON PROTECCION', { timeout: 60_000 });
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('button', { name: /^PDF buscable/ })).toBeDisabled();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: /^Texto plano/ }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/_extracted\.txt$/);
+  expect(await readFile((await download.path())!, 'utf-8')).toContain('TEXTO LEGIBLE CON PROTECCION');
 });
 
 test('native pages are checkpoints too and are not repeated on resume', async ({ page }) => {

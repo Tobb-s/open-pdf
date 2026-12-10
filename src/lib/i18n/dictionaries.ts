@@ -163,6 +163,7 @@ export interface Dictionary {
     lowConfidenceNote: (low: number, total: number) => string;
     strippedNote: (count: number) => string;
     searchablePdfNote: string;
+    protectedPdfExport: string;
     plainText: string;
     plainTextNote: string;
     recognisedText: string;
@@ -1181,6 +1182,7 @@ export const es: Dictionary = {
     strippedNote: (count) =>
       `${count.toLocaleString('es')} ${count === 1 ? 'palabra tenía' : 'palabras tenían'} caracteres que la fuente del PDF no puede llevar —ligaduras, flechas, letras de otro alfabeto— y en la capa de búsqueda van sin ellos. El archivo de texto los conserva enteros.`,
     searchablePdfNote: 'El escaneo, más el texto seleccionable',
+    protectedPdfExport: 'Este archivo se puede leer, pero su cifrado impide guardar la capa OCR encima del PDF original. La descarga en TXT sigue disponible. Para generar un PDF buscable, usá una copia autorizada sin cifrado.',
     plainText: 'Texto plano',
     plainTextNote: 'Sólo las palabras, en .txt',
     recognisedText: 'Texto reconocido',
@@ -1309,7 +1311,7 @@ export const es: Dictionary = {
       `${paragraphs.toLocaleString('es')} ${paragraphs === 1 ? 'párrafo' : 'párrafos'} de ${pages} ${pages === 1 ? 'página' : 'páginas'}.`,
     downloadDocx: 'Descargar .docx',
     emptyPagesNote: (empty, total) =>
-      `${empty} de ${total} páginas no tenían texto que extraer —lo más probable es que sean escaneos— y en el .docx quedan vacías. Si las necesitás, pasá el PDF por OCR y convertí la copia buscable.`,
+      `No se encontró texto en ${empty} de ${total} páginas del PDF. Word reorganiza el texto extraído y omite el contenido de esas páginas. Si necesitás recuperar el texto de un escaneo, aplicá OCR y convertí la copia buscable.`,
     another: 'Convertir otro',
   },
   edit: {
@@ -1722,7 +1724,7 @@ export const es: Dictionary = {
       ink: 'Arrastrá para dibujar a mano alzada.',
       crop: 'Arrastrá el área que querés conservar.',
       redact: 'Arrastrá encima de lo que querés que desaparezca.',
-      erase: 'Arrastrá encima de lo que querés borrar. La zona se borra en blanco y la página se rehace como imagen, perdiendo su texto seleccionable. No elimina coincidencias en otras zonas ni datos ocultos: para información sensible usá Tachar.',
+      erase: 'Arrastrá para borrar la zona en blanco. La página se rehace como imagen y su texto original deja de ser seleccionable. Para escribir encima, elegí Texto después de borrar. Para cambiar una palabra conservando la estructura del PDF, usá Reemplazar. Para información sensible, usá Tachar.',
       line: 'Arrastrá de un punto al otro.',
       ellipse: 'Arrastrá para dibujar una elipse.',
       highlight: 'Arrastrá sobre el texto o el área que querés resaltar.',
@@ -2288,6 +2290,7 @@ export const en: Dictionary = {
     strippedNote: (count) =>
       `${count.toLocaleString('en')} ${count === 1 ? 'word had' : 'words had'} characters the PDF font cannot carry — ligatures, arrows, letters from another alphabet — and they go into the search layer without them. The text file keeps them whole.`,
     searchablePdfNote: 'The scan, plus selectable text',
+    protectedPdfExport: 'This file can be read, but its encryption prevents saving the OCR layer on the original PDF. You can still download TXT. To create a searchable PDF, use an authorized unencrypted copy.',
     plainText: 'Plain text',
     plainTextNote: 'Just the words, .txt',
     recognisedText: 'Recognised text',
@@ -2415,7 +2418,7 @@ export const en: Dictionary = {
       `${paragraphs.toLocaleString('en')} ${paragraphs === 1 ? 'paragraph' : 'paragraphs'} from ${pages} ${pages === 1 ? 'page' : 'pages'}.`,
     downloadDocx: 'Download .docx',
     emptyPagesNote: (empty, total) =>
-      `${empty} of ${total} pages had no text to extract — most likely scans — and are empty in the .docx. If you need them, run the PDF through OCR and convert the searchable copy.`,
+      `No text was found on ${empty} of ${total} PDF pages. Word reflows the extracted text and omits the content of those pages. To recover text from a scan, run OCR and convert the searchable copy.`,
     another: 'Convert another',
   },
   edit: {
@@ -2818,7 +2821,7 @@ export const en: Dictionary = {
       ink: 'Drag to draw freehand.',
       crop: 'Drag the area you want to keep.',
       redact: 'Drag over whatever you want gone.',
-      erase: 'Drag over what you want erased. The area is erased to white and the page is rebuilt as an image, losing its selectable text. Matching text elsewhere and hidden data are not removed: use Redact for sensitive information.',
+      erase: 'Drag to erase the area to white. The page is rebuilt as an image and its original text is no longer selectable. To write over it, choose Text after erasing. To change a word while preserving the PDF structure, use Replace. For sensitive information, use Redact.',
       line: 'Drag from one point to the other.',
       ellipse: 'Drag to draw an ellipse.',
       highlight: 'Drag over the text or area you want to highlight.',
