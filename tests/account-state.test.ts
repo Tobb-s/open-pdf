@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const { configured, session, list } = vi.hoisted(() => ({ configured: vi.fn(), session: vi.fn(), list: vi.fn() }));
+const { configured, google, session, list } = vi.hoisted(() => ({
+  configured: vi.fn(), google: vi.fn(), session: vi.fn(), list: vi.fn(),
+}));
 vi.mock('@/lib/account/auth', () => ({ accountsAvailable: configured, getAuth: () => ({ getSession: session }),
-  accountOwnerId: (sub: string) => `issuer.test:${sub}` }));
+  googleSignInAvailable: google, accountOwnerId: (sub: string) => `issuer.test:${sub}` }));
 vi.mock('@/lib/account/store', () => ({ listProviders: list }));
 import { GET } from '@/app/api/account/route';
 beforeEach(() => {
-  configured.mockReset().mockReturnValue(true); session.mockReset(); list.mockReset().mockResolvedValue([]);
+  configured.mockReset().mockReturnValue(true); google.mockReset().mockReturnValue(false);
+  session.mockReset(); list.mockReset().mockResolvedValue([]);
 });
 describe('authenticated account identity', () => {
   it('exposes only the current account ID and safe profile fields, never tokens or other claims', async () => {
@@ -17,7 +20,14 @@ describe('authenticated account identity', () => {
   });
   it('does not expose an identity or query providers for a guest', async () => {
     session.mockResolvedValue(null);
-    expect(await (await GET()).json()).toEqual({ available: true, user: null, providers: [] }); expect(list).not.toHaveBeenCalled();
+    expect(await (await GET()).json()).toEqual({ available: true, googleSignIn: false, user: null, providers: [] });
+    expect(list).not.toHaveBeenCalled();
+  });
+  it('advertises Google without disclosing any account or provider data', async () => {
+    session.mockResolvedValue(null);
+    google.mockReturnValue(true);
+    expect(await (await GET()).json()).toEqual({ available: true, googleSignIn: true, user: null, providers: [] });
+    expect(list).not.toHaveBeenCalled();
   });
   it('keeps unconfigured account access independent from authentication and storage', async () => {
     configured.mockReturnValue(false);
