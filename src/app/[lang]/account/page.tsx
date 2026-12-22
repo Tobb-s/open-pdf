@@ -49,6 +49,8 @@ export default function AccountPage() {
         <p>{c.welcome}</p><div className="flex flex-wrap gap-3">
           <a className={button} href={`/auth/login?returnTo=${returnTo}&ui_locales=${locale}`}>{c.login}</a>
           <a className="rounded-lg border px-4 py-2 text-sm" href={`/auth/login?screen_hint=signup&returnTo=${returnTo}&ui_locales=${locale}`}>{c.signup}</a>
+          {account.googleSignIn && <a className="rounded-lg border px-4 py-2 text-sm font-medium hover:bg-gray-50"
+            href={`/auth/login?connection=google-oauth2&prompt=select_account&returnTo=${returnTo}&ui_locales=${locale}`}>{c.google}</a>}
         </div>
       </section> : <>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">

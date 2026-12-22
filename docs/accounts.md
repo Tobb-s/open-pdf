@@ -34,7 +34,9 @@ Sin las variables de cuentas, las herramientas locales y la traducción con clav
 
 ## Alcance inicial
 
-El primer acceso es por correo y contraseña. Usar una dirección Gmail no equivale a «Entrar con Google»: ese botón requiere un cliente OAuth propio y todavía no se ofrece.
+El acceso por correo y contraseña sigue disponible. Para mostrar «Continuar con Google», habilitar la conexión `google-oauth2` para la aplicación de OpenPDF en Auth0 y definir `AUTH0_GOOGLE_SIGN_IN=true` en el entorno correspondiente. Usar un cliente OAuth web de Google propio y registrar `https://<dominio-de-auth0>/login/callback` en Google. Guardar las credenciales de Google en la conexión de Auth0. Las claves de desarrollo compartidas de Auth0 se usan solo en pruebas.
+
+OpenPDF identifica al usuario por el tenant y el identificador de Auth0. Una cuenta creada con Google y otra con contraseña tienen registros separados aunque usen el mismo correo. Los proveedores y firmas guardados se recuperan entrando con el método original.
 
 Auth0 incluye un remitente de prueba, pero no soporta ese remitente para correos de producción. La recuperación/verificación por correo debe completarse con un proveedor gratuito que admita un remitente verificado sin comprar un dominio. No se debe anunciar recuperación por correo como validada hasta configurar y probar la entrega. No se guarda una clave global de IA mientras se resuelve ese paso.
 

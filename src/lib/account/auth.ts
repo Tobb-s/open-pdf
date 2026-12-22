@@ -7,6 +7,9 @@ export function accountsAvailable() {
   return !!(process.env.AUTH0_DOMAIN && process.env.AUTH0_CLIENT_ID && process.env.AUTH0_CLIENT_SECRET &&
     process.env.AUTH0_SECRET && process.env.DATABASE_URL && process.env.ACCOUNT_VAULT_KEY);
 }
+export function googleSignInAvailable() {
+  return accountsAvailable() && process.env.AUTH0_GOOGLE_SIGN_IN === 'true';
+}
 export function getAuth() {
   if (!accountsAvailable()) throw new TranslationError('account_unavailable', 503);
   return client ??= new Auth0Client({

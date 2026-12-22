@@ -10,6 +10,7 @@ export interface SavedProvider {
 }
 export interface AccountState {
   available: boolean;
+  googleSignIn?: boolean;
   user: { name: string; email?: string; id?: string } | null;
   providers: SavedProvider[];
 }

@@ -6,7 +6,20 @@ test('guest account page offers sign-in and registration without exposing provid
   await page.goto('/es/account');
   await expect(page.getByRole('link', { name: 'Entrar', exact: true })).toHaveAttribute('href', /\/auth\/login\?/);
   await expect(page.getByRole('link', { name: 'Crear cuenta', exact: true })).toHaveAttribute('href', /screen_hint=signup/);
+  await expect(page.getByRole('link', { name: 'Continuar con Google', exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Clave API', { exact: true })).toHaveCount(0);
+});
+test('Google is offered alongside the password options when configured', async ({ page }) => {
+  await page.route('**/api/account', route => route.fulfill({
+    json: { available: true, googleSignIn: true, user: null, providers: [] },
+  }));
+  await page.goto('/es/account');
+  const url = new URL((await page.getByRole('link', { name: 'Continuar con Google', exact: true }).getAttribute('href'))!, 'https://openpdf.test');
+  expect(url.pathname).toBe('/auth/login');
+  expect(url.searchParams.get('connection')).toBe('google-oauth2');
+  expect(url.searchParams.get('returnTo')).toBe('/es/account');
+  await expect(page.getByRole('link', { name: 'Entrar', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Crear cuenta', exact: true })).toBeVisible();
 });
 test('saved provider selection never puts a stored key in browser input or storage', async ({ page }) => {
   await page.route('**/api/account', route => route.fulfill({ json: { available: true, user: { name: 'Cuenta de prueba' }, providers: [provider] } }));
