@@ -72,7 +72,7 @@ test(`real login, saved ${feature} isolation and logout`, async ({ browser }) =>
       expect((await appRequest(pageB, signaturesPath, 'DELETE', { id: signatures[0].id })).status).toBe(404);
       await pageA.reload();
       await pageA.getByText('Firmas guardadas', { exact: true }).click();
-      await pageA.getByRole('button', { name: 'Firma laboral' }).click();
+      await pageA.getByRole('button', { name: 'Firma laboral', exact: true }).click();
       await expect(pageA.getByText('Firma lista para colocar')).toBeVisible();
       await pageA.getByRole('button', { name: 'Quitar Firma laboral' }).click();
       await expect(pageA.getByText('Firma eliminada', { exact: true })).toBeVisible();
