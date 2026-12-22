@@ -1,4 +1,5 @@
 import type { Mark } from '@/lib/studio/script';
+import type { PDFDocument } from 'pdf-lib';
 import { sha256Hex } from '@/lib/hash';
 
 export type SignatureMark = Extract<Mark, { kind: 'signature' }>;
@@ -18,8 +19,10 @@ export interface SignatureAuditRecord {
   notice: string;
 }
 
+type AuditFields = Pick<SignatureMark, 'id' | 'signer' | 'reason' | 'signedAt' | 'signedOn' | 'method'>;
+
 export async function buildSignatureAudit(
-  mark: SignatureMark,
+  mark: AuditFields,
   appearance: Uint8Array,
   page: number
 ): Promise<SignatureAuditRecord> {
@@ -42,4 +45,21 @@ export async function buildSignatureAudit(
 
 export function signatureAuditBytes(record: SignatureAuditRecord): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(record, null, 2)}\n`);
+}
+
+export async function attachSignatureAudit(
+  document: PDFDocument,
+  mark: AuditFields,
+  appearance: Uint8Array,
+  page: number,
+) {
+  const record = await buildSignatureAudit(mark, appearance, page);
+  const timestamp = new Date(mark.signedAt);
+  const date = Number.isNaN(timestamp.getTime()) ? undefined : timestamp;
+  await document.attach(signatureAuditBytes(record), `openpdf-signature-audit-${mark.id}.json`, {
+    mimeType: 'application/json',
+    description: 'OpenPDF electronic signature audit record',
+    creationDate: date,
+    modificationDate: date,
+  });
 }

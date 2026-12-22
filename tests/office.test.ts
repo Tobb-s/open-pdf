@@ -95,12 +95,11 @@ describe('the converter route asks for a fresh document', () => {
     // document response. Clicking a Next.js <Link> never fetches one, so the
     // page arrived without SharedArrayBuffer and told a perfectly capable
     // Chrome that it could not run the engine.
-    const office = TOOLS.find((tool) => tool.slug === 'office-to-pdf');
-    expect(office?.needsFreshDocument).toBe(true);
+    expect(TOOLS.filter(tool => tool.needsFreshDocument).map(tool => tool.slug).sort()).toEqual(['office-to-pdf', 'sign']);
   });
 
   it('leaves the other tools on client-side navigation', () => {
-    const others = TOOLS.filter((tool) => tool.slug !== 'office-to-pdf');
+    const others = TOOLS.filter((tool) => !['office-to-pdf', 'sign'].includes(tool.slug));
     expect(others.every((tool) => !tool.needsFreshDocument)).toBe(true);
     expect(others.length).toBeGreaterThan(0);
   });

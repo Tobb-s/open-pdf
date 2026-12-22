@@ -973,6 +973,11 @@ export const es: Dictionary = {
       description: 'Traducí texto nativo o escaneado, revisá los bloques y exportá un PDF con las imágenes en su lugar. Beta con API propia y envío de texto autorizado.',
       keywords: ['traducir', 'traducción', 'inglés', 'español', 'inteligencia artificial', 'API'],
     },
+    sign: {
+      title: 'Firmar documentos', navLabel: 'Firmar', tagline: 'Agregá tu firma a archivos Word y PDF.',
+      description: 'Escribí, dibujá o cargá tu firma, ubicála sobre el documento y descargá el PDF firmado.',
+      keywords: ['firma', 'firmar', 'word', 'docx', 'firma electrónica'],
+    },
     compress: {
       title: 'Comprimir PDF',
       navLabel: 'Comprimir',
@@ -2083,6 +2088,11 @@ export const en: Dictionary = {
       title: 'Translate PDF', navLabel: 'Translate', tagline: 'English to Argentine Spanish with your own API.',
       description: 'Translate native or scanned text, review blocks and export a PDF with images in place. BYOK beta with consent-based text transmission.',
       keywords: ['translate', 'translation', 'English', 'Spanish', 'AI', 'API'],
+    },
+    sign: {
+      title: 'Sign documents', navLabel: 'Sign', tagline: 'Add your signature to Word and PDF files.',
+      description: 'Type, draw or upload your signature, place it on the document and download the signed PDF.',
+      keywords: ['signature', 'sign', 'word', 'docx', 'electronic signature'],
     },
     compress: {
       title: 'Compress PDF',

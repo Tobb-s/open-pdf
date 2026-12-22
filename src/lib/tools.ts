@@ -6,6 +6,7 @@
 
 export type ToolSlug =
   | 'translate'
+  | 'sign'
   | 'compress'
   | 'ocr'
   | 'merge'
@@ -39,6 +40,7 @@ export interface Tool {
 
 export const TOOLS: Tool[] = [
   { slug: 'translate', color: 'text-violet-600', bgColor: 'bg-violet-50' },
+  { slug: 'sign', color: 'text-indigo-600', bgColor: 'bg-indigo-50', needsFreshDocument: true },
   { slug: 'compress', color: 'text-amber-600', bgColor: 'bg-amber-50' },
   { slug: 'ocr', color: 'text-orange-500', bgColor: 'bg-orange-50' },
   { slug: 'merge', color: 'text-blue-600', bgColor: 'bg-blue-50' },

@@ -1,6 +1,6 @@
 export const accountCopy = {
   es: {
-    title: 'Mi cuenta', intro: 'Tus proveedores de IA, disponibles cuando entrás con tu cuenta.',
+    title: 'Mi cuenta', intro: 'Accedé a tus proveedores de IA y firmas guardadas.',
     login: 'Entrar', signup: 'Crear cuenta', logout: 'Cerrar sesión',
     welcome: 'Creá tu cuenta con un correo y una contraseña. Si usás Gmail, ingresá esa dirección como correo.',
     privacy: 'Cada cuenta usa sus propias claves y paga el consumo a su proveedor de IA. Guardamos las claves cifradas y sólo mostramos sus últimos cuatro caracteres. Los PDF y el OCR siguen procesándose en tu navegador; esta cuenta no guarda documentos.',
@@ -20,7 +20,7 @@ export const accountCopy = {
     billing: 'Guardar una clave no confirma que tenga saldo ni que el modelo esté disponible. El proveedor cobra las solicitudes que hagas.',
   },
   en: {
-    title: 'My account', intro: 'Your AI providers, available whenever you sign in.',
+    title: 'My account', intro: 'Access your AI providers and saved signatures.',
     login: 'Sign in', signup: 'Create account', logout: 'Sign out',
     welcome: 'Create an account with an email and password. You can use your Gmail address as the email.',
     privacy: 'Each account uses its own keys and pays its AI provider for usage. Keys are stored encrypted; only their last four characters are displayed. PDFs and OCR are still processed in your browser; this account does not store documents.',

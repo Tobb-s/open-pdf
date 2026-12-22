@@ -26,6 +26,7 @@ import type { ToolSlug } from '@/lib/tools';
  */
 export const TOOL_ICONS: Record<ToolSlug, LucideIcon> = {
   translate: Languages,
+  sign: PenSquare,
   compress: Minimize2,
   ocr: ScanText,
   merge: Combine,

@@ -82,7 +82,10 @@ export default function AccountPage() {
             <button className={button} type="submit" disabled={!label.trim() || !apiKey.trim() || !model.trim()}>{c.save}</button>
           </fieldset>
         </form>
-        <Link className={button} href={`/${locale}/translate`}>{c.translate}</Link>
+        <div className="flex flex-wrap gap-3">
+          <Link className={button} href={`/${locale}/translate`}>{c.translate}</Link>
+          <a className="rounded-lg border px-4 py-2 text-sm" href={`/${locale}/sign`}>{locale === 'es' ? 'Mis firmas' : 'My signatures'}</a>
+        </div>
       </>}
     <p role="status" className="text-sm">{message}</p>
   </main></>;
