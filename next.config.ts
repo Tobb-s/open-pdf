@@ -51,8 +51,8 @@ function contentSecurityPolicy({ allowOfficeEngine = false } = {}) {
   ].join('; ');
 }
 
-/** The route that runs LibreOffice. Its policy is relaxed; nothing else's is. */
-const OFFICE_ROUTE = 'office-to-pdf';
+/** Only tools running LibreOffice need the isolated document policy. */
+const OFFICE_ROUTE = '(?:office-to-pdf|sign)';
 
 const SECURITY_HEADERS = [
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -123,7 +123,7 @@ const nextConfig: NextConfig = {
         headers: [{ key: 'Content-Security-Policy', value: contentSecurityPolicy() }],
       },
       {
-        source: `/:lang(es|en)/${OFFICE_ROUTE}`,
+        source: '/:lang(es|en)/:tool(office-to-pdf|sign)',
         headers: ISOLATION_HEADERS,
       },
       {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { loadPdf } from '@/lib/pdfio';
 import JSZip from 'jszip';
 import Navbar from '@/components/Navbar';
+import OfficeCanvas from '@/components/OfficeCanvas';
 import ResultHeading from '@/components/ResultHeading';
 import FileDropzone, { OFFICE_FILES } from '@/components/FileDropzone';
 import ErrorNotice from '@/components/ErrorNotice';
@@ -760,17 +761,7 @@ export default function OfficeToPdfPage() {
         </div>
       </main>
 
-      {/* LibreOffice is built on Qt, which insists on a canvas even when it draws
-          nothing. Parked off-screen rather than hidden: a display:none canvas has
-          no dimensions and Qt trips over that. */}
-      <canvas
-        id="qtcanvas"
-        width={16}
-        height={16}
-        aria-hidden="true"
-        tabIndex={-1}
-        style={{ position: 'absolute', left: -9999, top: 0, width: 16, height: 16 }}
-      />
+      <OfficeCanvas />
     </div>
   );
 }

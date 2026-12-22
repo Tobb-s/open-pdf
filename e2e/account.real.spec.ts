@@ -3,7 +3,8 @@ import * as nextEnv from '@next/env';
 import { neon } from '@neondatabase/serverless';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
-test('real login, persistent provider isolation, foreign-ID rejection and logout', async ({ browser }) => {
+for (const feature of ['providers', 'signatures'] as const) {
+test(`real login, saved ${feature} isolation and logout`, async ({ browser }) => {
   test.skip(process.env.OPENPDF_REAL_ACCOUNT_TEST !== '1', 'Opt-in: provisions disposable users in the development Auth0 tenant.');
   test.setTimeout(120_000);
   nextEnv.loadEnvConfig(process.cwd(), true);
@@ -50,6 +51,36 @@ test('real login, persistent provider isolation, foreign-ID rejection and logout
       }, { path, method, data, headers });
     }
     await login(pageA, users[0].email); await login(pageB, users[1].email);
+    if (feature === 'signatures') {
+      await pageA.goto('/es/sign');
+      await pageA.getByLabel('Nombre del firmante').fill('María Pérez');
+      await pageA.getByRole('button', { name: 'Usar esta firma' }).click();
+      await pageA.getByText('Firmas guardadas', { exact: true }).click();
+      await pageA.getByLabel('Nombre para identificar la firma').fill('Firma laboral');
+      await pageA.getByRole('button', { name: 'Guardar en mi cuenta' }).click();
+      await expect(pageA.getByText('Firma guardada', { exact: true })).toBeVisible();
+      const signaturesPath = '/api/account/signatures';
+      const { status, data: signatures } = await appRequest(pageA, signaturesPath);
+      expect(status).toBe(200);
+      expect(signatures).toHaveLength(1);
+      expect(signatures[0]).toEqual({ id: expect.any(String), label: 'Firma laboral', signer: 'María Pérez' });
+      const appearanceUrl = `${signaturesPath}?id=${signatures[0].id}`;
+      expect((await appRequest(pageB, signaturesPath)).data).toEqual([]);
+      expect((await appRequest(pageB, appearanceUrl)).status).toBe(404);
+      expect((await appRequest(pageB, signaturesPath, 'DELETE', { id: signatures[0].id })).status).toBe(404);
+      await pageA.reload();
+      await pageA.getByText('Firmas guardadas', { exact: true }).click();
+      await pageA.getByRole('button', { name: 'Firma laboral' }).click();
+      await expect(pageA.getByText('Firma lista para colocar')).toBeVisible();
+      await pageA.getByRole('button', { name: 'Quitar Firma laboral' }).click();
+      await expect(pageA.getByText('Firma eliminada', { exact: true })).toBeVisible();
+      expect((await appRequest(pageA, appearanceUrl)).status).toBe(404);
+      await pageA.goto('/es/account');
+      await pageA.getByRole('link', { name: 'Cerrar sesión' }).click();
+      await pageA.goto('/es/sign');
+      expect((await appRequest(pageA, signaturesPath)).status).toBe(401);
+      return;
+    }
     const secretA = `test-key-A-${suffix}`, secretB = `test-key-B-${suffix}`;
     async function save(page: Page, label: string, apiKey: string) {
       await page.getByLabel('Nombre para reconocerlo').fill(label); await page.getByLabel('Clave API', { exact: true }).fill(apiKey);
@@ -85,7 +116,9 @@ test('real login, persistent provider isolation, foreign-ID rejection and logout
     for (const user of users) {
       const owner = `${host}:${user.user_id}`;
       await sql`DELETE FROM openpdf_provider_credentials WHERE owner_id = ${owner}`;
+      await sql`DELETE FROM openpdf_signatures WHERE owner_id = ${owner}`;
       await management(`users/${encodeURIComponent(user.user_id)}`, 'DELETE');
     }
   }
 });
+}

@@ -29,7 +29,7 @@ import {
 import { pageBoxOf, visualSize } from '@/lib/geometry';
 import { addReviewAnnotation } from '@/lib/studio/reviewAnnotations';
 import { toWinAnsi } from '@/lib/ocr';
-import { buildSignatureAudit, signatureAuditBytes } from '@/lib/studio/signatureAudit';
+import { attachSignatureAudit } from '@/lib/studio/signatureAudit';
 import { sanitizeDocument } from '@/lib/studio/sanitize';
 import { parseOperations } from '@/lib/pdf/contentStream';
 import { readPageFonts } from '@/lib/pdf/fontMap';
@@ -727,18 +727,7 @@ export async function materialize({
     const pageNumber = placedPageIds.indexOf(mark.page) + 1;
     if (!appearance || pageNumber === 0) continue;
 
-    const record = await buildSignatureAudit(mark, appearance, pageNumber);
-    const timestamp = new Date(mark.signedAt);
-    await document.attach(
-      signatureAuditBytes(record),
-      `openpdf-signature-audit-${mark.id}.json`,
-      {
-        mimeType: 'application/json',
-        description: 'OpenPDF electronic signature audit record',
-        creationDate: Number.isNaN(timestamp.getTime()) ? undefined : timestamp,
-        modificationDate: Number.isNaN(timestamp.getTime()) ? undefined : timestamp,
-      }
-    );
+    await attachSignatureAudit(document, mark, appearance, pageNumber);
   }
 
   // Form field values.

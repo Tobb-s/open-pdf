@@ -5,6 +5,7 @@
 ## Privacidad y aislamiento
 
 - Los PDF, OCR y resultados siguen locales. La cuenta almacena configuraciones de proveedores, no documentos.
+- Firmar documentos permite guardar y borrar hasta ocho apariencias de firma por cuenta. El servidor guarda el nombre y la etiqueta, y cifra la apariencia con la clave de la cuenta de OpenPDF. Los documentos y el DNI, cargo, aclaración y fecha permanecen en el navegador.
 - Auth0 gestiona las contraseñas y sesiones. OpenPDF usa cookies HTTP-only del SDK, con vencimiento absoluto de siete días e inactividad máxima de un día.
 - La identidad para todas las consultas combina el tenant emisor con el identificador autenticado. No se acepta un dueño indicado por el navegador.
 - Las claves se cifran con AES-256-GCM, nonce aleatorio y datos autenticados que vinculan dueño, registro, proveedor, modelo y URL. La clave del cifrado permanece únicamente en el servidor.
@@ -24,6 +25,8 @@ Variables privadas: `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `A
 Provisionar Auth0 y Neon antes de instalar los SDK. Preservar `.env.local` al descargar variables: `vercel env pull .env.development.local --yes`. No versionar ningún `.env*` ni `.vercel/`.
 
 Crear el esquema con `node scripts/migrate-accounts.mjs`. El script es idempotente. No ejecutar DDL desde cada solicitud. La versión actual permite hasta 10 proveedores por cuenta; el límite es un control práctico y no una cuota distribuida estricta frente a altas simultáneas.
+
+Para actualizar producción, ejecutar `node scripts/migrate-accounts.mjs --production` con el archivo de variables de producción de Vercel en `.env.production.local`. La migración agrega la tabla de firmas y conserva las filas existentes.
 
 La integración nativa de Auth0 genera tenants separados para desarrollo, preview y producción y mantiene los callback URLs de Vercel. Los valores de `AUTH0_MANAGEMENT_API_*` de producción/preview son marcadores, no credenciales utilizables. `node scripts/configure-accounts.mjs` configura el entorno de desarrollo y reconoce esos marcadores. Verificar en el panel de producción que `Username-Password-Authentication` esté habilitada para la aplicación y que los callback/logout URLs incluyan el enlace publicado. No usar comodines generales.
 

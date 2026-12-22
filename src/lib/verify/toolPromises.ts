@@ -40,6 +40,7 @@ export const TOOL_STRUCTURES: Record<ToolSlug, StructurePromise> = {
   watermark: 'preserves',
   'page-numbers': 'preserves',
   studio: 'preserves',
+  sign: 'preserves',
   batch: 'preserves',
   // Split trims the original when it can, and only assembles a new document
   // when the selection repeats a page — which it then says.

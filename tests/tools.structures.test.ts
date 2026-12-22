@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { loadPdf, savePdf } from '@/lib/pdfio';
 import { applyBatchRecipe } from '@/lib/batch';
 import { applyPageEdits } from '@/lib/pageEdits';
+import { exportSignedPdf } from '@/lib/sign/document';
 import { stampPageNumbers, stampText } from '@/lib/stamp';
 import { materialize } from '@/lib/studio/materialize';
 import { stateAt } from '@/lib/studio/script';
@@ -96,6 +97,18 @@ const PRESERVING: Array<{
   changesSequence?: boolean;
   run: (bytes: Uint8Array) => Promise<Uint8Array>;
 }> = [
+  {
+    slug: 'sign',
+    run: async bytes => {
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=';
+      return exportSignedPdf(bytes, [{
+        id: 'fixture', page: 1, x: 0.2, y: 0.5, width: 0.2, height: 0.1,
+        viewport: { width: 612, height: 792, convertToPdfPoint: (x, y) => [x, 792 - y] },
+        appearance: { signer: 'Prueba', method: 'typed', png },
+        stamp: png, signedAt: '2026-12-10T12:00:00Z', signedOn: '2026-12-10',
+      }]);
+    },
+  },
   {
     slug: 'organize',
     changesSequence: true,
