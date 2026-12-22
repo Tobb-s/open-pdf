@@ -15,7 +15,8 @@ import { assertFileSize, MAX_BATCH_OUTPUT_BYTES } from '@/lib/limits';
 import { composeStamp } from '@/lib/sign/appearance';
 import { signCopy } from '@/lib/sign/copy';
 import type { SignatureAppearance } from '@/lib/sign/contracts';
-import { exportSignedPdf, openSignablePdf, placedDimensions, SignedInputError, type PlacedSignature } from '@/lib/sign/document';
+import { base64Bytes, exportSignedPdf, openSignablePdf, placedDimensions, SignedInputError, type PlacedSignature } from '@/lib/sign/document';
+import type { DocxSigning } from '@/lib/sign/docx';
 
 interface SigningFile {
   id: string;
@@ -23,6 +24,8 @@ interface SigningFile {
   word: boolean;
   bytes?: Uint8Array;
   error?: string;
+  docx?: DocxSigning;
+  docxAnchor?: number;
   marks: PlacedSignature[];
 }
 
@@ -70,6 +73,12 @@ export default function SignPage() {
           let bytes = new Uint8Array(await item.file.arrayBuffer());
           signal.throwIfAborted();
           if (item.word) {
+            if (/\.docx$/i.test(item.file.name)) {
+              const { inspectDocx } = await import('@/lib/sign/docx');
+              const docx = await inspectDocx(bytes);
+              signal.throwIfAborted();
+              update(item.id, { docx });
+            } else update(item.id, { docx: { kind: 'unsupported' } });
             const { engineSupported, getOfficeEngine, formatForFile, ENGINE_DOWNLOAD_BYTES } = await import('@/lib/office');
             if (!engineSupported()) {
               update(item.id, { error: t.officeToPdf.unsupportedBrowserBody });
@@ -118,20 +127,24 @@ export default function SignPage() {
     void prepare(items);
   }
 
+  function createStamp(signature: SignatureAppearance, date: Date) {
+    const lines = [
+      details.clarification.trim() || signature.signer,
+      details.identity.trim() && `${c.identity} ${details.identity.trim()}`,
+      details.role.trim(),
+      details.date && new Intl.DateTimeFormat(locale === 'es' ? 'es-AR' : 'en-US').format(date),
+    ].filter((line): line is string => typeof line === 'string' && line !== '');
+    return composeStamp(signature, lines);
+  }
+
   async function place(page: number, viewport: PageViewport, point: Position) {
-    if (!active?.bytes || !appearance || placing) return;
+    if (!active?.bytes || !appearance || locked) return;
     setPlacing(true);
     setError('');
     try {
       const date = new Date();
       const signedOn = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(value => String(value).padStart(2, '0')).join('-');
-      const lines = [
-        details.clarification.trim() || appearance.signer,
-        details.identity.trim() && `${c.identity} ${details.identity.trim()}`,
-        details.role.trim(),
-        details.date && new Intl.DateTimeFormat(locale === 'es' ? 'es-AR' : 'en-US').format(date),
-      ].filter((line): line is string => typeof line === 'string' && line !== '');
-      const stamp = await composeStamp(appearance, lines);
+      const stamp = await createStamp(appearance, date);
       const { width, height } = placedDimensions({ width: stamp.width / viewport.width, height: stamp.height / viewport.height }, Math.min(0.48, 200 / (viewport.width / viewport.scale)));
       const mark: PlacedSignature = {
         id: crypto.randomUUID(), page, viewport, width, height,
@@ -142,6 +155,24 @@ export default function SignPage() {
       setFiles(previous => previous.map(item => item.id === active.id ? { ...item, marks: [...item.marks, mark] } : item));
     } catch { setError(c.badImage); }
     finally { setPlacing(false); }
+  }
+
+  async function downloadWord(item: SigningFile) {
+    if (locked || !appearance || item.docx?.kind !== 'ready') return;
+    setExporting(true);
+    setError('');
+    try {
+      const { exportSignedDocx, DOCX_MIME } = await import('@/lib/sign/docx');
+      const stamp = await createStamp(appearance, new Date());
+      const bytes = await exportSignedDocx(
+        new Uint8Array(await item.file.arrayBuffer()),
+        item.docxAnchor ?? item.docx.anchors[0].id,
+        { bytes: base64Bytes(stamp.png), width: stamp.width, height: stamp.height },
+      );
+      downloadBlob(new Blob([bytes.slice()], { type: DOCX_MIME }),
+        item.file.name.replace(/\.docx$/i, c.suffix.replace(/\.pdf$/, '.docx')));
+    } catch { setError(c.docxError); }
+    finally { setExporting(false); }
   }
 
   async function download(items: SigningFile[]) {
@@ -203,6 +234,23 @@ export default function SignPage() {
         {active?.error && <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm">
           <p>{active.error}</p><button type="button" disabled={locked} className={secondary} onClick={() => void prepare([active])}>{c.retry}</button>
         </div>}
+        {active?.docx && <section className="space-y-2 rounded-xl border border-gray-200 bg-white p-3 text-sm">
+          {active.docx.kind === 'ready' ? <>
+            <p className="text-gray-600">{c.docxReady}</p>
+            <label className="block font-medium">{c.docxAnchor}
+              <select className="ml-2 max-w-full rounded-lg border border-gray-300 px-2 py-1"
+                value={active.docxAnchor ?? active.docx.anchors[0].id}
+                disabled={locked} onChange={event => update(active.id, { docxAnchor: Number(event.target.value) })}>
+                {active.docx.anchors.map(anchor => <option key={anchor.id} value={anchor.id}>{anchor.label}</option>)}
+              </select>
+            </label>
+            <button type="button" className={secondary} disabled={locked || !appearance} onClick={() => void downloadWord(active)}>
+              <Download size={17} />{c.downloadDocx}
+            </button>
+          </> : <p className="text-gray-600">{{
+            protected: c.docxProtected, signed: c.docxSigned, 'no-anchor': c.docxNoAnchor, unsupported: c.docxUnsupported,
+          }[active.docx.kind]}</p>}
+        </section>}
         {active?.bytes ? <>
           {appearance && <p className="text-sm text-gray-600">{c.placement}</p>}
           {active.marks.length > 0 && <button type="button" className={primary} disabled={locked} onClick={() => void download([active])}><Download size={17} />{c.download}</button>}

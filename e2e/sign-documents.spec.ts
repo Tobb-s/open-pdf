@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 const upload = (page: Page) => page.locator('#sign-documents-input');
 const preview = (page: Page) => page.locator('canvas[aria-label="Vista previa del documento"]');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 async function samplePdf() {
   const pdf = await PDFDocument.create();
@@ -133,4 +134,51 @@ test('invalid files can be removed and image or drawn signatures can replace a p
   await button(page, 'Colocar firma en el centro').click();
   await expect(button(page, 'Firma colocada 1')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('DOCX signing preserves the source package and refuses protected Word editing', async ({ page }) => {
+  test.setTimeout(240_000);
+  const editable = await Packer.toBuffer(new Document({ sections: [{ children: [
+    new Paragraph('Constancia editable'),
+    new Paragraph('____________________________'),
+    new Paragraph('Firma del trabajador'),
+  ] }] }));
+  const fixture = await JSZip.loadAsync(editable);
+  const settings = (await fixture.file('word/settings.xml')!.async('string'))
+    .replace('</w:settings>', '<w:documentProtection w:edit="forms" w:enforcement="1"/></w:settings>');
+  fixture.file('word/settings.xml', settings);
+  const protectedDocx = await fixture.generateAsync({ type: 'nodebuffer' });
+  await page.goto('/es/sign');
+  await upload(page).setInputFiles([
+    { name: 'editable.docx', mimeType: docxMime, buffer: editable },
+    { name: 'protegido.docx', mimeType: docxMime, buffer: protectedDocx },
+  ]);
+  await expect(page.getByText('Convertido desde Word', { exact: true })).toHaveCount(2, { timeout: 195_000 });
+  await page.getByLabel('Nombre del firmante').fill('María Pérez');
+  await button(page, 'Usar esta firma').click();
+  await expect(page.getByLabel('Línea de firma en Word').locator('option:checked')).toHaveText('Firma del trabajador');
+  const pending = page.waitForEvent('download');
+  await button(page, 'Descargar DOCX firmado').click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('editable_firmado.docx');
+  expect(await download.failure()).toBeNull();
+  const original = await JSZip.loadAsync(editable);
+  const out = await JSZip.loadAsync(await readFile((await download.path())!), { checkCRC32: true });
+  const documentXml = await out.file('word/document.xml')!.async('string');
+  expect(documentXml).toContain('OpenPDF Signature');
+  expect(documentXml).toContain('Constancia editable');
+  const images = Object.keys(out.files).filter(name => /^word\/media\/openpdf-signature-.*\.png$/.test(name));
+  expect(images).toHaveLength(1);
+  expect(await out.file('word/_rels/document.xml.rels')!.async('string')).toContain(images[0].replace(/^word\//, ''));
+  const changed = new Set(['[Content_Types].xml', 'word/document.xml', 'word/_rels/document.xml.rels']);
+  for (const entry of Object.values(original.files)) {
+    if (!entry.dir && !changed.has(entry.name)) {
+      expect(await out.file(entry.name)!.async('uint8array'), entry.name).toEqual(await entry.async('uint8array'));
+    }
+  }
+  await page.getByRole('button', { name: /^protegido\.docx/ }).click();
+  await expect(page.getByText(/El Word tiene restricciones de edición/)).toBeVisible();
+  await expect(button(page, 'Descargar DOCX firmado')).toHaveCount(0);
+  await button(page, 'Colocar firma en el centro').click();
+  await checkPdf(await readDownload(page, 'Descargar PDF firmado'), 1, 1, 'typed', 'Constancia editable');
 });
