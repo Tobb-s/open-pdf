@@ -52,7 +52,9 @@ test(`real login, saved ${feature} isolation and logout`, async ({ browser }) =>
     }
     await login(pageA, users[0].email); await login(pageB, users[1].email);
     if (feature === 'signatures') {
+      const loaded = pageA.waitForResponse(response => response.url().endsWith('/api/account/signatures'));
       await pageA.goto('/es/sign');
+      expect((await loaded).ok()).toBe(true);
       await pageA.getByLabel('Nombre del firmante').fill('María Pérez');
       await pageA.getByRole('button', { name: 'Usar esta firma' }).click();
       await pageA.getByText('Firmas guardadas', { exact: true }).click();
