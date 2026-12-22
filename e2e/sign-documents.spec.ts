@@ -95,7 +95,7 @@ test('sign a PDF and Word on consecutive documents and export both', async ({ pa
   const signed = await readDownload(page, 'Descargar PDF firmado');
   await checkPdf(signed, 2, 2, 'typed', 'Original rotated page');
   await info.attach('PDF firmado con página rotada', { body: signed, contentType: 'application/pdf' });
-  await page.getByRole('button', { name: /constancia\.docx/ }).click();
+  await page.getByRole('button', { name: /^constancia\.docx/ }).click();
   await button(page, 'Colocar firma en el centro').click();
   const zip = await JSZip.loadAsync(await readDownload(page, 'Descargar firmados en ZIP'));
   expect(Object.keys(zip.files).sort()).toEqual(['constancia_firmado (2).pdf', 'constancia_firmado.pdf']);
